@@ -80,6 +80,11 @@
     font-size:13px;
     font-family:'Inter',sans-serif;
   }
+  input[type=checkbox]{
+    width:16px; height:16px; margin:0;
+    accent-color:var(--green); cursor:pointer;
+    vertical-align:middle;
+  }
   input:focus, select:focus{ outline:2px solid var(--green); outline-offset:1px; }
   .search{ flex:1; min-width:160px; max-width:320px; }
 
@@ -216,7 +221,7 @@
   .table-scroll::-webkit-scrollbar-thumb:hover{ background:rgba(154,164,178,0.8); }
   .table-scroll::-webkit-scrollbar-corner{ background:rgba(4,23,58,0.6); }
 
-  table{ border-collapse:separate; border-spacing:0; width:100%; min-width:1500px; }
+  table{ border-collapse:separate; border-spacing:0; width:100%; min-width:1780px; }
   thead th{
     position:sticky; top:0; z-index:3;
     background:#0a2148;
@@ -268,6 +273,12 @@
   .tier-select{ width:92px; }
   .sold-select{ width:116px; }
   .transfer-select{ width:180px; }
+  .note-input{ width:168px; }
+  .paid-cell{ text-align:center; }
+  .paid-check{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:28px; min-height:28px; cursor:pointer;
+  }
   .tm-cell{ white-space:nowrap; }
   .btn-copy-market{
     margin-left:3px; background:transparent; border:1px solid var(--line); color:var(--text-dim);
@@ -306,6 +317,12 @@
     -webkit-appearance:none; appearance:none;
     pointer-events:none;
   }
+  body.is-locked #tableBody input[type=checkbox]{
+    -webkit-appearance:auto; appearance:auto;
+    background:transparent; border-color:transparent;
+    cursor:default;
+  }
+  body.is-locked #tableBody .paid-check{ cursor:default; }
   #tableBody select.is-empty{ color:var(--text-dim); }
   body.is-locked #tableBody select.is-empty{ color:transparent; -webkit-text-fill-color:transparent; }
   body.is-locked #tableBody input::placeholder{ color:transparent; -webkit-text-fill-color:transparent; }
@@ -484,7 +501,7 @@
     }
     tbody td select{ padding:1px 2px; }
     tbody td .tier-select, tbody td .sold-select, tbody td .transfer-select,
-    tbody td .num-input, tbody td .cad-input{ width:100%; }
+    tbody td .num-input, tbody td .cad-input, tbody td .note-input{ width:100%; }
     body.is-locked #tableBody td input, body.is-locked #tableBody td select{ height:auto; padding:0; line-height:1.25; }
     body.is-locked #tableBody button{ display:none; }
     tbody td .btn-copy-market{ display:none; }
@@ -503,6 +520,13 @@
     tbody td.expected-tm-profit{grid-row:6;grid-column:7 / 13;}
     tbody tr.virtual-row td.expected-tm-net{grid-row:5;}
     tbody tr.virtual-row td.expected-tm-profit{grid-row:5;}
+    tbody td.note-cell{ grid-row:7; grid-column:1 / 10; }
+    tbody td.paid-cell{ grid-row:7; grid-column:10 / 13; flex-direction:row; align-items:center; justify-content:flex-end; gap:6px; }
+    tbody tr.virtual-row td.note-cell{ grid-row:6; grid-column:1 / 10; }
+    tbody tr.virtual-row td.paid-cell{ grid-row:6; grid-column:10 / 13; }
+    tbody td.paid-cell::before{ margin:0; }
+    tbody td input[type=checkbox]{ width:18px; height:18px; min-width:18px; padding:0; }
+    body.is-locked #tableBody td input[type=checkbox]{ height:18px; padding:0; }
   }
 </style>
 </head>
@@ -597,7 +621,7 @@
         <input type="text" id="customerLinkInput" readonly>
         <button class="btn secondary" id="customerLinkCopyBtn" type="button">Copy</button>
       </div>
-      <p class="help-text">The dashboard opens <b>locked</b> — click Unlock to edit, and it re-locks itself after 10 minutes without activity. Editing Seat 101 auto-fills Seat 102 (edit 102 afterward if it sells differently). Type a price in <b>Market USD</b> and <b>Market CAD</b> fills in at the rate shown up top; TM Listed is in CAD. <b>Transfer / Extra $</b> can be used on any ticket, transferred or not, and is added to that ticket's cost. Anything that clears a value asks first, and Undo reverses any change until you reload.</p>
+      <p class="help-text">The dashboard opens <b>locked</b> — click Unlock to edit, and it re-locks itself after 10 minutes without activity. Editing Seat 101 auto-fills Seat 102 (edit 102 afterward if it sells differently). Type a price in <b>Market USD</b> and <b>Market CAD</b> fills in at the rate shown up top; TM Listed is in CAD. <b>Transfer / Extra $</b> can be used on any ticket, transferred or not, and is added to that ticket's cost. <b>Note</b> and <b>Paid</b> are per ticket (they do not copy from Seat 101 to Seat 102): use Note for who a ticket went to or other tracking, and check Paid once you have been paid or submitted it on expenses for reimbursement. Anything that clears a value asks first, and Undo reverses any change until you reload.</p>
     </div>
   </div>
 
@@ -622,6 +646,8 @@
           <th>Reset</th>
           <th>Expected TM net<span class="th-sub">CAD / seat · 5% fee</span></th>
           <th>Expected profit<span class="th-sub">net less total cost</span></th>
+          <th>Note<span class="th-sub">who / transfer / other</span></th>
+          <th title="Paid or submitted on expenses for reimbursement">Paid<span class="th-sub">or expensed</span></th>
         </tr>
       </thead>
       <tbody id="tableBody"></tbody>
@@ -750,7 +776,7 @@ function defaultTicket(gameIdx){
   const tierInfo = TIERS[tierKey];
   const purchase = (tierInfo && tierInfo.price != null) ? tierInfo.price.toFixed(2) : '';
   // market = Market CAD (what the public listing shows); marketUsd = Market USD input
-  return { tier:tierKey, purchase:purchase, marketUsd:'', market:'', tmListed:'', sold:'', soldTo:'', transferTo:'', transferFee:'', transferSoldPrice:'', transferSoldTo:'', transferLocation:'', transferTmListed:'', transfer2To:'', transfer2Location:'', transfer2Fee:'', transfer2SoldPrice:'', transfer2SoldTo:'', transfer2TmListed:'' };
+  return { tier:tierKey, purchase:purchase, marketUsd:'', market:'', tmListed:'', sold:'', soldTo:'', transferTo:'', transferFee:'', transferSoldPrice:'', transferSoldTo:'', transferLocation:'', transferTmListed:'', transfer2To:'', transfer2Location:'', transfer2Fee:'', transfer2SoldPrice:'', transfer2SoldTo:'', transfer2TmListed:'', note:'', paid:false };
 }
 
 function num(v){ return parseFloat(v); }
@@ -853,8 +879,10 @@ async function loadData(){
       } else {
         const d = defaultTicket(gi);
         Object.keys(d).forEach(field=>{
-          if(!(field in data[k])) data[k][field] = '';
+          if(!(field in data[k])) data[k][field] = (typeof d[field] === 'boolean') ? d[field] : '';
         });
+        data[k].note = data[k].note == null ? '' : String(data[k].note);
+        data[k].paid = data[k].paid === true || data[k].paid === 'true' || data[k].paid === 1 || data[k].paid === '1' || data[k].paid === 'Yes';
       }
     });
   });
@@ -1114,7 +1142,7 @@ const BUYER_COLORS = { 'Ticketmaster':'#3b82f6', 'Victaulic':'#f0b429', 'John':'
 
 // Fields that belong to one seat only - Seat 101 edits never copy these onto Seat 102,
 // so the two seats of a pair can be exchanged to different games.
-const PER_SEAT_FIELDS = new Set(['transferTo','transferLocation','transferFee','transferTmListed','transferSoldPrice','transferSoldTo','transfer2To','transfer2Location','transfer2Fee','transfer2TmListed','transfer2SoldPrice','transfer2SoldTo']);
+const PER_SEAT_FIELDS = new Set(['transferTo','transferLocation','transferFee','transferTmListed','transferSoldPrice','transferSoldTo','transfer2To','transfer2Location','transfer2Fee','transfer2TmListed','transfer2SoldPrice','transfer2SoldTo','note','paid']);
 
 // ---------- STATS ----------
 function renderStats(){
@@ -1236,6 +1264,33 @@ function expectedTmCells(t,role){
   const e = expectedTm(t,role);
   return `<td class="expected-tm-net">${e ? money(e.net) : '—'}</td><td class="expected-tm-profit ${e && e.profit<10 ? 'expected-low' : ''}">${e ? (e.profit<10 ? '⚠ ' : '')+money(e.profit) : '—'}</td>`;
 }
+function notePaidCells(t){
+  const note = t.note == null ? '' : String(t.note);
+  return `<td class="note-cell"><input type="text" class="note-input" data-field="note" value="${escapeHtml(note)}" placeholder="who / transfer / notes" title="Where this ticket is going, who it was sent to, transfer details, or other notes"></td>`
+    + `<td class="paid-cell" title="Paid or submitted on expenses for reimbursement"><label class="paid-check"><input type="checkbox" data-field="paid" ${t.paid ? 'checked' : ''} title="Paid or submitted on expenses for reimbursement"></label></td>`;
+}
+function bindNotePaid(tr, t, key, where){
+  const noteEl = tr.querySelector('[data-field="note"]');
+  if(noteEl){
+    bindNumberInput(noteEl, {
+      label: ()=> `Edit Note · ${where}`,
+      apply: (v)=>{ t.note = v; return [{key, field:'note', value:v}]; },
+      refreshKeys: ()=> [key],
+      clearMessage: ()=> `Clear the note on ${where}?`
+    });
+  }
+  const paidEl = tr.querySelector('[data-field="paid"]');
+  if(paidEl){
+    bindCheckbox(paidEl, {
+      current: ()=> !!t.paid,
+      label: (b,a)=> (a ? 'Mark paid / expensed' : 'Unmark paid / expensed') + ' · ' + where,
+      apply: (v)=>{
+        t.paid = !!v;
+        syncFieldDom(key, 'paid', t.paid);
+      }
+    });
+  }
+}
 function profitHtml(v){ return v===null ? '—' : money(v); }
 function profitClass(v){ return 'profit-cell ' + (v===null?'zero':(v>=0?'pos':'neg')); }
 
@@ -1294,7 +1349,10 @@ function refreshComputedForKey(key){
 // Push a value into every rendered input for (key, field) except the one being typed in.
 function syncFieldDom(key, field, value){
   document.querySelectorAll(`tr[data-key="${key}"] [data-field="${field}"]`).forEach(el=>{
-    if(document.activeElement !== el){ el.value = value; el._committed = value; }
+    if(document.activeElement !== el){
+      if(el.type === 'checkbox') el.checked = !!value;
+      else { el.value = value; el._committed = value; }
+    }
   });
 }
 
@@ -1315,7 +1373,8 @@ const FIELD_LABELS = {
   sold:'Sold $', soldTo:'Sold To', transferTo:'Transfer To', transferFee:'Transfer / Extra $',
   transferSoldPrice:'Sold $', transferSoldTo:'Sold To', transferTmListed:'TM Listed', tier:'Tier',
   transfer2To:'Transfer Again To', transfer2Location:'2nd Exchange Seat', transfer2Fee:'Transfer / Extra $',
-  transfer2SoldPrice:'Sold $', transfer2SoldTo:'Sold To', transfer2TmListed:'TM Listed'
+  transfer2SoldPrice:'Sold $', transfer2SoldTo:'Sold To', transfer2TmListed:'TM Listed',
+  note:'Note', paid:'Paid'
 };
 
 function cadFromUsd(usd){
@@ -1361,6 +1420,18 @@ function bindNumberInput(el, opts){
     } else {
       el._committed = after;
     }
+  });
+}
+
+function bindCheckbox(el, opts){
+  el.addEventListener('change', ()=>{
+    if(locked){ el.checked = !!opts.current(); return; }
+    const before = !!opts.current();
+    const after = !!el.checked;
+    pushUndo(opts.label(before, after));
+    opts.apply(after);
+    scheduleSave();
+    resetIdleTimer();
   });
 }
 
@@ -1448,6 +1519,7 @@ function primaryRow(gi, s, nextGi){
   `;
 
   tr.insertAdjacentHTML('beforeend', expectedTmCells(t,'primary'));
+  tr.insertAdjacentHTML('beforeend', notePaidCells(t));
 
   // Seat 101 edits copy onto Seat 102.
   function mirror(field, value){
@@ -1602,7 +1674,7 @@ function primaryRow(gi, s, nextGi){
     resetGameBtn.addEventListener('click', ()=>{
       if(locked) return;
       openConfirmModal(
-        `This clears Market USD/CAD, TM Listed, Sold $, Sold To, any transfer and Transfer / Extra $ for BOTH seats on ${gameLabel(gi)}. Purchase price goes back to the tier price.\n\nYou can Undo this right after.`,
+        `This clears Market USD/CAD, TM Listed, Sold $, Sold To, any transfer, Transfer / Extra $, Note and Paid for BOTH seats on ${gameLabel(gi)}. Purchase price goes back to the tier price.\n\nYou can Undo this right after.`,
         ()=>{
           pushUndo(`Reset ${shortGame(gi)}`);
           SEATS.forEach(seat=>{ data[keyFor(gi,seat)] = defaultTicket(gi); });
@@ -1615,6 +1687,7 @@ function primaryRow(gi, s, nextGi){
       );
     });
   }
+  bindNotePaid(tr, t, key, where);
   return tr;
 }
 
@@ -1679,6 +1752,7 @@ function virtualRow(originGi, originSeat, destGi, hop){
   `;
 
   tr.insertAdjacentHTML('beforeend', expectedTmCells(t, tr.dataset.role));
+  tr.insertAdjacentHTML('beforeend', notePaidCells(t));
 
   [P+'TmListed', P+'SoldPrice', P+'Fee'].forEach(field=>{
     const el = tr.querySelector(`[data-field="${field}"]`);
@@ -1741,6 +1815,7 @@ function virtualRow(originGi, originSeat, destGi, hop){
       }
     });
   }
+  bindNotePaid(tr, t, key, where);
   return tr;
 }
 
@@ -1843,7 +1918,7 @@ function renderTable(opts){
 
 function renderAll(opts){ renderTable(opts); renderStats(); }
 
-const MOBILE_LABELS = ['Date','Opponent','Seat','Tier','Purchase','Mkt USD','Mkt CAD','TM listed','Sold $','Sold to','Transfer to','Xfer/extra $','Profit','Status','Reset','Expected TM net','Expected profit'];
+const MOBILE_LABELS = ['Date','Opponent','Seat','Tier','Purchase','Mkt USD','Mkt CAD','TM listed','Sold $','Sold to','Transfer to','Xfer/extra $','Profit','Status','Reset','Expected TM net','Expected profit','Note','Paid'];
 function labelMobileCells(){
   document.querySelectorAll('#tableBody tr').forEach(row=>{
     [...row.children].forEach((cell, idx)=>cell.dataset.mobileLabel = MOBILE_LABELS[idx] || '');
@@ -1858,13 +1933,16 @@ const mobileSplitGames = new Set();
 function mobileCellSig(td){
   const f = td.querySelector('[data-field]');
   if(!f) return 't:' + td.textContent.trim();
+  if(f.type === 'checkbox') return 'c:' + (f.checked ? '1' : '0');
   const v = String(f.value).trim();
   const n = parseFloat(v);
   return (f.type === 'number' && v !== '' && !isNaN(n)) ? 'n:' + n : 'f:' + v;
 }
 function mobileCellBlank(td){
   const f = td && td.querySelector('[data-field]');
-  return !!f && isBlank(f.value);
+  if(!f) return false;
+  if(f.type === 'checkbox') return !f.checked;
+  return isBlank(f.value);
 }
 function decorateMobileCards(){
   if(!mobileMQ.matches) return;
@@ -1882,7 +1960,7 @@ function decorateMobileCards(){
     if(isPair){
       a.classList.add('m-pair-a'); b.classList.add('m-pair-b');
       let diffs = 0;
-      for(let c = 3; c <= 16; c++){ // Includes expected net and profit
+      for(let c = 3; c <= 18; c++){ // Includes expected net/profit, note and paid
         if(c === 14) continue; // Reset button is not a ticket value
         const ta = a.children[c], tb = b.children[c];
         if(!ta || !tb) continue;
@@ -1984,7 +2062,7 @@ async function refreshFx(userInitiated){
 
 // ---------- CSV ----------
 function exportCSV(){
-  const rows = [['Date','Time','Opponent','Seat','Tier','Purchase','MarketUSD','MarketCAD','TMListedCAD','SoldAtOriginalGame','SoldToAtOriginalGame','TransferTo','TransferOrExtraCost','TransferSoldPrice','TransferSoldTo','Transfer2To','Transfer2Fee','Transfer2SoldPrice','Transfer2SoldTo','EffectiveCost','FinalSalePrice','Profit']];
+  const rows = [['Date','Time','Opponent','Seat','Tier','Purchase','MarketUSD','MarketCAD','TMListedCAD','SoldAtOriginalGame','SoldToAtOriginalGame','TransferTo','TransferOrExtraCost','TransferSoldPrice','TransferSoldTo','Transfer2To','Transfer2Fee','Transfer2SoldPrice','Transfer2SoldTo','EffectiveCost','FinalSalePrice','Profit','Note','Paid']];
   GAMES.forEach((g,gi)=>{
     SEATS.forEach(s=>{
       const t = data[keyFor(gi,s)];
@@ -1995,7 +2073,7 @@ function exportCSV(){
       rows.push([g[0], GAME_TIMES[gi]||'', g[1], s, t.tier||'', t.purchase||'', t.marketUsd||'', t.market||'', t.tmListed||'',
         t.sold||'', t.soldTo||'', toLabel, t.transferFee||'', t.transferSoldPrice||'', t.transferSoldTo||'',
         (t.transfer2To || '') !== '' ? gameLabel(parseInt(t.transfer2To,10)) : '', t.transfer2Fee||'', t.transfer2SoldPrice||'', t.transfer2SoldTo||'',
-        cost.toFixed(2), isNaN(final.price)?'':final.price, profit]);
+        cost.toFixed(2), isNaN(final.price)?'':final.price, profit, t.note||'', t.paid ? 'Yes' : 'No']);
     });
   });
   const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -2163,7 +2241,7 @@ async function initOwnerMode(){
     if(locked) return;
     const total = GAMES.length * SEATS.length;
     openConfirmModal(
-      `This wipes market prices, TM prices, sales, buyers, transfers and extra costs on all ${total} tickets across ${GAMES.length} games.`,
+      `This wipes market prices, TM prices, sales, buyers, transfers, extra costs, notes and paid/expensed flags on all ${total} tickets across ${GAMES.length} games.`,
       ()=>{
         openConfirmModal(
           'Last check — really reset EVERYTHING? (Undo works until you reload the page.)',
